@@ -82,8 +82,11 @@ def test(dossier, isSpam, Pspam, Pham, bspam, bham):
 
 ############ programme principal ############
 
-dossier_spams = "baseapp/spam"	# à vérifier
-dossier_hams = "baseapp/ham"
+base_path = os.path.dirname(os.path.abspath(__file__))
+
+dossier_spams = os.path.join(base_path, "baseapp", "spam")
+dossier_hams = os.path.join(base_path, "baseapp", "ham")
+dictionnaire_path = os.path.join(base_path, "dictionnaire1000en.txt")
 
 fichiersspams = os.listdir(dossier_spams)
 fichiershams = os.listdir(dossier_hams)
@@ -92,9 +95,9 @@ mSpam = len(fichiersspams)
 mHam = len(fichiershams)
 
 # Chargement du dictionnaire:
-dictionnaire = charge_dico("dictionnaire1000en.txt")
+dictionnaire = charge_dico(dictionnaire_path)
 #print(dictionnaire)
-bob = lireMail("/home/mcflurrryy/FAC/M1/IA/Projet/spam/baseapp/ham/0.txt", dictionnaire)
+bob = lireMail(os.path.join(dossier_hams, "0.txt"), dictionnaire)
 #print(bob)
 
 
