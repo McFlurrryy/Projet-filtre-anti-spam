@@ -58,6 +58,7 @@ def apprendBinomial(dossier, fichiers, dictionnaire):
 #on utilise les log pour cette propriete : log(x*y) = log(x) + log(y)
 #car si on suit la formule comme le dit l'énoncer on multiplie enormement de nombre entre 0 et 1 
 # #se qui aura pour resulta un reel avec enormement de chiffre apres la virgule 
+# on a rajouté eos pour eviter log(0) qui n'existe pas comme ça quand bspam[j] ou bham[j] vaut zero il est remplacer par notre epsilon pour eviter le fameux log(0)
 def prediction(x, Pspam, Pham, bspam, bham):
 	"""
 		Prédit si un mail représenté par un vecteur booléen x est un spam
@@ -66,18 +67,18 @@ def prediction(x, Pspam, Pham, bspam, bham):
 		
 	"""
 
-
+	eps = 1e-6
 
 	Log_Pspam = np.log(Pspam)
 	Log_Pham = np.log(Pham)
 
 	for j in range(len(x)):
 		if x[j]:
-			Log_Pspam += np.log(bspam[j])
-			Log_Pham += np.log(bham[j])
+			Log_Pspam += np.log(max(bspam[j], eps))
+			Log_Pham += np.log(max(bham[j], eps))
 		else :
-			Log_Pspam += np.log(1-bspam[j])
-			Log_Pham += np.log(1-bham[j]) 
+			Log_Pspam += np.log(max(1 - bspam[j], eps))
+			Log_Pham += np.log(max(1 - bham[j], eps))
 
 	
 	return Log_Pspam > Log_Pham 
@@ -90,14 +91,19 @@ def test(dossier, isSpam, Pspam, Pham, bspam, bham):
 		
 		Retourne le taux d'erreur 
 	"""
+	nb_erreur=0
 	fichiers = os.listdir(dossier)
+	nb_mails = len(fichiers)
+	dictionnaire_path = os.path.join(base_path, "dictionnaire1000en.txt")
+	d=charge_dico(dictionnaire_path)
 	for fichier in fichiers:
-		print("Mail " + dossier+"/"+fichier)		
+		chemin_fichier = os.path.join(dossier, fichier)
+		y = lireMail(chemin_fichier,d)
+		x = prediction(y,Pspam,Pham,bspam,bham)
+		if isSpam != x:
+			nb_erreur += 1 
 
-		
-		# à compléter...
-
-	return 0  # à modifier...
+	return nb_erreur/nb_mails  # à modifier...
 
 
 ############ programme principal ############
@@ -161,3 +167,18 @@ if isSpam:
 else:
     print(" Classé HAM")
 
+#appelle des test sur un apprentissage 
+print("\n===== TEST de test avec taux d'erreur =====")
+
+dossier_test_ham = os.path.join(base_path, "basetest", "ham")
+dossier_test_spam = os.path.join(base_path, "basetest", "spam")
+
+taux_erreur_ham =test(dossier_test_ham,False,Pspam,Pham,bspam,bham)
+
+taux_erreur_spam =test(dossier_test_spam,True,Pspam,Pham,bspam,bham)
+
+taux_erreur_globale = (taux_erreur_spam +taux_erreur_ham)/2
+
+print("le taux d'erreur de ham est "+str(taux_erreur_ham*100) + "%")
+print("le taux d'erreur de spam est "+str(taux_erreur_spam*100)+ "%")
+print("le taux d'erreur globale est "+ str(taux_erreur_globale*100)+ "%")
