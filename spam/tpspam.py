@@ -52,6 +52,12 @@ def apprendBinomial(dossier, fichiers, dictionnaire):
 	return b
 
 
+
+#implemenetation de la prediction selon la formule du cour slide 127
+#calcul des proba a priori 
+#on utilise les log pour cette propriete : log(x*y) = log(x) + log(y)
+#car si on suit la formule comme le dit l'énoncer on multiplie enormement de nombre entre 0 et 1 
+# #se qui aura pour resulta un reel avec enormement de chiffre apres la virgule 
 def prediction(x, Pspam, Pham, bspam, bham):
 	"""
 		Prédit si un mail représenté par un vecteur booléen x est un spam
@@ -59,8 +65,22 @@ def prediction(x, Pspam, Pham, bspam, bham):
 		Retourne True ou False.
 		
 	"""
+
+
+
+	Log_Pspam = np.log(Pspam)
+	Log_Pham = np.log(Pham)
+
+	for j in range(len(x)):
+		if x[j]:
+			Log_Pspam += np.log(bspam[j])
+			Log_Pham += np.log(bham[j])
+		else :
+			Log_Pspam += np.log(1-bspam[j])
+			Log_Pham += np.log(1-bham[j]) 
+
 	
-	return false
+	return Log_Pspam > Log_Pham 
 	
 def test(dossier, isSpam, Pspam, Pham, bspam, bham):
 	"""
@@ -119,4 +139,25 @@ print("Somme : " + str(Pspam + Pham))
 
 # Calcul des erreurs avec la fonction test():
 
+
+#prediction inclue dans le main 
+
+print("\n===== TEST PREDICTION =====")
+
+# Exemple : tester un mail ham
+fichier_test = os.path.join(dossier_hams, fichiershams[0])
+
+# Lire le mail → vecteur
+x = lireMail(fichier_test, dictionnaire)
+
+# Prédiction
+isSpam = prediction(x, Pspam, Pham, bspam, bham)
+
+# Affichage
+print("Fichier testé :", fichier_test)
+
+if isSpam:
+    print(" Classé SPAM")
+else:
+    print(" Classé HAM")
 
