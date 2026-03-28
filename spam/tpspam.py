@@ -60,8 +60,7 @@ def apprendBinomial(dossier, fichiers, dictionnaire):
 
 	b = (nb_apparition + eps) / (nb_mails + 2*eps) # Formule de la probabilité avec le lissage ( ϵ = 1)
 
-	return b
-
+	return b, nb_apparition
 
 
 #implemenetation de la prediction selon la formule du cour slide 127
@@ -150,17 +149,34 @@ def testClassificateur(dossier, isSpam, classificateur):
 	for fichier in fichiers:
 		chemin_fichier = os.path.join(dossier, fichier)
 		y = lireMail(chemin_fichier,d)
-		isSpam_x, Pspam_x, Pham_x = prediction(y,classificateur[2],classificateur[3],classificateur[0],classificateur[1])
+		Pspam =  classificateur["nspam"] / (classificateur["nspam"] + classificateur["nham"])
+		Pham = classificateur["nham"] / (classificateur["nspam"] + classificateur["nham"])
+
+		isSpam_x, Pspam_x, Pham_x = prediction(y,Pspam,Pham,classificateur["bspam"],classificateur["bham"])
 		if isSpam_x != isSpam:
 			nb_erreur += 1 
 			identite = "HAM"
 		else:
 			identite = "SPAM"
 		
-		#print("SPAM numéro " + str(numero) + " P(Y=SPAM | X=x) = " + str(Pspam_x) + " , P(Y=HAM | X=x) = " + str(Pham_x) + "\n => identifié comme " + identite)
+		print("SPAM numéro " + str(numero) + " P(Y=SPAM | X=x) = " + str(Pspam_x) + " , P(Y=HAM | X=x) = " + str(Pham_x) + "\n => identifié comme " + identite)
 		numero += 1
 	return nb_erreur/nb_mails  
+#le parametre vecteur doit etre le retour de la fonction lire_mail avec le nouveau
+def maj_classificateur(classificateur,vecteur,isSpam):
+	if isSpam:
+		classificateur["count_spam"] += vecteur
+		classificateur["nspam"] += 1
+	else:
+		classificateur["count_ham"] += vecteur
+		classificateur["nham"] += 1
 
+	eps = 1
+
+	classificateur["bspam"] = (classificateur["count_spam"] + eps) / (classificateur["nspam"] + 2*eps)
+	classificateur["bham"] = (classificateur["count_ham"] + eps) / (classificateur["nham"] + 2*eps)
+
+	return classificateur
 
 ############ programme principal ############
 
@@ -183,9 +199,9 @@ bob = lireMail(os.path.join(dossier_hams, "0.txt"), dictionnaire)
 
 # Apprentissage des bspam et bham:
 print("apprentissage de bspam...")
-bspam = apprendBinomial(dossier_spams, fichiersspams, dictionnaire)
+bspam, nb_apparition_spam = apprendBinomial(dossier_spams, fichiersspams, dictionnaire)
 print("apprentissage de bham...")
-bham = apprendBinomial(dossier_hams, fichiershams, dictionnaire)
+bham, nb_apparition_ham = apprendBinomial(dossier_hams, fichiershams, dictionnaire)
 
 # Calcul des probabilités a priori Pspam et Pham:
 nb_mails = mSpam + mHam
@@ -193,7 +209,14 @@ Pspam = mSpam / nb_mails
 Pham =  1 - Pspam
 
 #enregistrement du classificateur 
-classifieur = [bspam,bham,Pspam,Pham]
+classifieur = {
+    "bspam": bspam,
+    "bham": bham,
+    "nspam": mSpam,
+    "nham": mHam,
+	"count_spam": nb_apparition_spam,
+    "count_ham": nb_apparition_ham
+}
 os.mkdir("classificateur") if not os.path.exists("classificateur") else None
 identifiant = str(uuid.uuid4())
 chemin_fichier = os.path.join("classificateur", f"classifieur_{identifiant}.pkl")
