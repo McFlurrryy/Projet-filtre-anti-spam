@@ -2,6 +2,8 @@ import numpy as np
 import os
 import math
 import string 
+import pickle
+import uuid
 from os import listdir
 from os.path import isfile, join
 
@@ -125,7 +127,37 @@ def test(dossier, isSpam, Pspam, Pham, bspam, bham):
 		else:
 			identite = "SPAM"
 		
-		print("SPAM numéro " + str(numero) + " P(Y=SPAM | X=x) = " + str(Pspam_x) + " , P(Y=HAM | X=x) = " + str(Pham_x) + "\n => identifié comme " + identite)
+		#print("SPAM numéro " + str(numero) + " P(Y=SPAM | X=x) = " + str(Pspam_x) + " , P(Y=HAM | X=x) = " + str(Pham_x) + "\n => identifié comme " + identite)
+		numero += 1
+	return nb_erreur/nb_mails  
+
+
+
+def testClassificateur(dossier, isSpam, classificateur):
+	"""
+		Test le classifieur de paramètres Pspam, Pham, bspam, bham 
+		sur tous les fichiers d'un dossier étiquetés 
+		comme SPAM si isSpam et HAM sinon
+		
+		Retourne le taux d'erreur 
+	"""
+	nb_erreur = 0
+	fichiers = os.listdir(dossier)
+	nb_mails = len(fichiers)
+	dictionnaire_path = os.path.join(base_path, "dictionnaire1000en.txt")
+	d = charge_dico(dictionnaire_path)
+	numero = 0
+	for fichier in fichiers:
+		chemin_fichier = os.path.join(dossier, fichier)
+		y = lireMail(chemin_fichier,d)
+		isSpam_x, Pspam_x, Pham_x = prediction(y,classificateur[2],classificateur[3],classificateur[0],classificateur[1])
+		if isSpam_x != isSpam:
+			nb_erreur += 1 
+			identite = "HAM"
+		else:
+			identite = "SPAM"
+		
+		#print("SPAM numéro " + str(numero) + " P(Y=SPAM | X=x) = " + str(Pspam_x) + " , P(Y=HAM | X=x) = " + str(Pham_x) + "\n => identifié comme " + identite)
 		numero += 1
 	return nb_erreur/nb_mails  
 
@@ -159,6 +191,14 @@ bham = apprendBinomial(dossier_hams, fichiershams, dictionnaire)
 nb_mails = mSpam + mHam
 Pspam = mSpam / nb_mails
 Pham =  1 - Pspam
+
+#enregistrement du classificateur 
+classifieur = [bspam,bham,Pspam,Pham]
+os.mkdir("classificateur") if not os.path.exists("classificateur") else None
+identifiant = str(uuid.uuid4())
+chemin_fichier = os.path.join("classificateur", f"classifieur_{identifiant}.pkl")
+with open(chemin_fichier, "wb") as f:
+    pickle.dump(classifieur, f)
 
 print("Proba spam : " + str(Pspam))
 print("Proba ham : " + str(Pham))
