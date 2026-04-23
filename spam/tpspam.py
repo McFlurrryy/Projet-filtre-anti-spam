@@ -4,6 +4,8 @@ import math
 import string 
 import pickle
 import uuid
+import re
+import sys
 from os import listdir
 from os.path import isfile, join
 
@@ -12,15 +14,17 @@ def lireMail(fichier, dictionnaire):
 	Lire un fichier et retourner un vecteur de booléens en fonctions du dictionnaire
 	"""
 	f = open(fichier, "r",encoding="ascii", errors="surrogateescape") # On ouvre le fichier
-	mots = f.read().split(" ") # On parse le fichier 
+	mots = f.read() 
+	# On parse le fichier 
+	mots = mots.replace("\n", " ").replace("\t", " ") # On remplace les retours à la ligne et les tabulations par des espaces
+	mots = mots.split()
 	# Utilisation du site https://blog.stephane-robert.info/docs/developper/programmation/python/traitement-texte/ pour 'parser' les mails
 	mot_formates = []
 	for m in mots:
 		m = m.upper()# Les mots du dictionnaire sont en MAJ, donc on met les mots du mails en MAJ aussi 
-		m = m.replace("\n", " ").replace("\t", " ")  # On remplace les retours à la ligne et les tabulations par des espaces
-		m = m.translate(str.maketrans("", "", string.punctuation)) # On enlève la ponctuation pour ne pas avoir de problème avec les mots 
-		mot_formates.append(m)
-
+		m = m.translate(str.maketrans("", "", string.punctuation)) # On enlève la ponctuation pour ne pas avoir de problème avec les mots 		
+		if m != "" and m != " ":
+			mot_formates.append(m)
 	mots = mot_formates
 
 	x = [False] * len(dictionnaire) # Création d'un tableau contenant que des False de longueur taille du dictionnaire
@@ -51,7 +55,7 @@ def apprendBinomial(dossier, fichiers, dictionnaire):
 
 	nb_mots = len(dictionnaire) # Initialisation du nombre de mots que contient le dictionnaire
 	nb_apparition = np.zeros(nb_mots) # Initialisation d'un tableau d'apparition de chaque mots du mail
-	nb_mails = len(fichiers) # Nmbre de mail dans le repertoire
+	nb_mails = len(fichiers) # Nombre de mail dans le répertoire
 
 	for fichier in fichiers: # Pour chaque mail dans le repertoire 
 		mail = os.path.join(dossier, fichier) # On ouvre le mail
@@ -62,13 +66,7 @@ def apprendBinomial(dossier, fichiers, dictionnaire):
 
 	return b, nb_apparition
 
-
-#implemenetation de la prediction selon la formule du cour slide 127
-#calcul des proba a priori 
-#on utilise les log pour cette propriete : log(x*y) = log(x) + log(y)
-#car si on suit la formule comme le dit l'énoncer on multiplie enormement de nombre entre 0 et 1 
-# #se qui aura pour resulta un reel avec enormement de chiffre apres la virgule 
-# on a rajouté eps pour eviter log(0) qui n'existe pas comme ça quand bspam[j] ou bham[j] vaut zero il est remplacer par notre epsilon pour eviter le fameux log(0)
+ 
 def prediction(x, Pspam, Pham, bspam, bham):
 	"""
 		Prédit si un mail représenté par un vecteur booléen x est un spam
@@ -76,31 +74,61 @@ def prediction(x, Pspam, Pham, bspam, bham):
 		Retourne True ou False.
 		
 	"""
+	# Version sans l'utilisation des propriétés du logarithme
 
-	eps = 1e-6
+	# PX_x_spam = 1
+	# PX_x_ham = 1
+	# for i in range(len(x)):
+	# 	if x[i] == 1:
+	# 		PX_x_spam *= bspam[i]
+	# 		PX_x_ham *= bham[i]
+	# 	else:
+	# 		PX_x_spam *= ( 1 - bspam[i])
+	# 		PX_x_ham *= ( 1 - bham[i])
 
-	Log_Pspam = np.log(Pspam)
-	Log_Pham = np.log(Pham)
+	# proba_totale = (Pspam * PX_x_spam) + (Pham * PX_x_ham)
 
-	for j in range(len(x)):
-		if x[j]:
-			Log_Pspam += np.log(max(bspam[j], eps))
-			Log_Pham += np.log(max(bham[j], eps))
-		else :
-			Log_Pspam += np.log(max(1 - bspam[j], eps))
-			Log_Pham += np.log(max(1 - bham[j], eps))
+	# Pspam_x = ( Pspam * PX_x_spam) / (proba_totale)
+	# Pham_x = ( Pham * PX_x_ham ) / (proba_totale)
 
-	isSpam = Log_Pspam > Log_Pham # Comparaison des log, si Log_Pspam est > alors c'est un spam
+	# isSpam = Pspam_x > Pham_x
 
-	max_log = max(Log_Pham, Log_Pspam)
+	# Calcul des probabilités a priori en logarithmes, cela permet d'éviter les problèmes numériques
+	Pspam_log = np.log2(Pspam)  # Log de la probabilité a priori d'être spam
+	Pham_log = np.log2(Pham)    # Log de la probabilité a priori d'être ham
 
-	Pspam_x = np.exp(Log_Pspam - max_log)
-	Pham_x = np.exp(Log_Pham - max_log)
-	s = Pham_x + Pspam_x
-	Pspam_x /= s
-	Pham_x /= s
+	# Initialisation des sommes logarithmiques des probabilités conditionnelles
+	PX_x_spam = 0  
+	PX_x_ham = 0   
 
-	return isSpam, Pspam_x,  Pham_x
+	# Boucle sur chaque mot du dictionnaire
+	for i in range(len(x)):
+		if x[i] == 1:  # Si le mot i est présent dans le mail
+			PX_x_spam += np.log2(bspam[i])  # On ajoute log(P(mot_i | spam))
+			PX_x_ham += np.log2(bham[i])    # On ajoute log(P(mot_i | ham))
+		else:  # Si le mot i est absent
+			PX_x_spam += np.log2(1 - bspam[i])  # On ajoute log(1 - P(mot_i | spam))
+			PX_x_ham += np.log2(1 - bham[i])    # On ajoute log(1 - P(mot_i | ham))
+
+	# On additionne les logs a priori et conditionnels
+	Pspam_log += PX_x_spam  
+	Pham_log += PX_x_ham    
+
+	# On retourne si le mail est un spam si log P(spam|x) > log P(ham|x)
+	isSpam = Pspam_log > Pham_log
+
+	# Comme nous traitons des log de probabilités et non plus juste des probabilités nous devons convertir puis normaliser les logarithmes
+	# Conversion des logs en probabilités normalisées (pour éviter exp() trop petit)
+	max_log = max(Pspam_log, Pham_log)  # Soustraire le max pour la stabilité numérique
+	Pspam_x = np.exp(Pspam_log - max_log)  # P(spam|x) 
+	Pham_x = np.exp(Pham_log - max_log)    # P(ham|x) 
+
+	# Normalisation pour obtenir des probabilités
+	normalisation = Pspam_x + Pham_x
+	Pspam_x /= normalisation
+	Pham_x /= normalisation
+
+	return isSpam, Pspam_x, Pham_x
 	
 def test(dossier, isSpam, Pspam, Pham, bspam, bham):
 	"""
@@ -110,9 +138,9 @@ def test(dossier, isSpam, Pspam, Pham, bspam, bham):
 		
 		Retourne le taux d'erreur 
 	"""
-	nb_erreur = 0
+	nb_erreur = 0 # Compteur pour le nombre d'erreur, quand le mail est un Ham
 	fichiers = os.listdir(dossier)
-	nb_mails = len(fichiers)
+	nb_mails = len(fichiers) # Numéro du mail 
 	dictionnaire_path = os.path.join(base_path, "dictionnaire1000en.txt")
 	d = charge_dico(dictionnaire_path)
 	numero = 0
@@ -123,10 +151,12 @@ def test(dossier, isSpam, Pspam, Pham, bspam, bham):
 		if isSpam_x != isSpam:
 			nb_erreur += 1 
 			identite = "HAM"
+			print("SPAM numéro " + str(numero) + "(" + str(fichier) +")" + " P(Y=SPAM | X=x) = " + str(Pspam_x) + " , P(Y=HAM | X=x) = " + str(Pham_x) + "\n => identifié comme " + identite + " *** erreur ***")
+
 		else:
 			identite = "SPAM"
-		
-		#print("SPAM numéro " + str(numero) + " P(Y=SPAM | X=x) = " + str(Pspam_x) + " , P(Y=HAM | X=x) = " + str(Pham_x) + "\n => identifié comme " + identite)
+			print("SPAM numéro " + str(numero) + "(" + str(fichier) +")" + "P(Y=SPAM | X=x) = " + str(Pspam_x) + " , P(Y=HAM | X=x) = " + str(Pham_x) + "\n => identifié comme " + identite)
+
 		numero += 1
 	return nb_erreur/nb_mails  
 
@@ -140,134 +170,206 @@ def testClassificateur(dossier, isSpam, classificateur):
 		
 		Retourne le taux d'erreur 
 	"""
-	nb_erreur = 0
+	nb_erreur = 0 # Compteur pour le nombre d'erreur, quand le mail est un Ham 
 	fichiers = os.listdir(dossier)
 	nb_mails = len(fichiers)
 	dictionnaire_path = os.path.join(base_path, "dictionnaire1000en.txt")
 	d = charge_dico(dictionnaire_path)
-	numero = 0
+	numero = 0 # Numéro du mail 
 	for fichier in fichiers:
 		chemin_fichier = os.path.join(dossier, fichier)
 		y = lireMail(chemin_fichier,d)
-		Pspam =  classificateur["nspam"] / (classificateur["nspam"] + classificateur["nham"])
-		Pham = classificateur["nham"] / (classificateur["nspam"] + classificateur["nham"])
-
+		# On récupère les probabilités à priori dans le classifieur 
+		Pspam =  classificateur["mSpam"] / (classificateur["mSpam"] + classificateur["mHam"]) 
+		Pham = classificateur["mHam"] / (classificateur["mSpam"] + classificateur["mHam"])
+		# Appel à la fonction prediction pour savoir si le mail est un spam et récupérer les probabilités 
 		isSpam_x, Pspam_x, Pham_x = prediction(y,Pspam,Pham,classificateur["bspam"],classificateur["bham"])
+		# Si la mail n'est pas un spam alors on augmente le compteur d'erreur de 1 et la mail est doc identifié comme un Ham
 		if isSpam_x != isSpam:
 			nb_erreur += 1 
 			identite = "HAM"
+			print("SPAM numéro " + str(numero) + "(" + str(fichier) +")" + " P(Y=SPAM | X=x) = " + str(Pspam_x) + " , P(Y=HAM | X=x) = " + str(Pham_x) + "\n => identifié comme " + identite + " *** erreur ***")
 		else:
+			# Si le mail est un spam, alors on affiche pas d'erreur 
 			identite = "SPAM"
-		
-		print("SPAM numéro " + str(numero) + " P(Y=SPAM | X=x) = " + str(Pspam_x) + " , P(Y=HAM | X=x) = " + str(Pham_x) + "\n => identifié comme " + identite)
+			print("SPAM numéro " + str(numero) + "(" + str(fichier) +")" + "P(Y=SPAM | X=x) = " + str(Pspam_x) + " , P(Y=HAM | X=x) = " + str(Pham_x) + "\n => identifié comme " + identite)
 		numero += 1
 	return nb_erreur/nb_mails  
-#le parametre vecteur doit etre le retour de la fonction lire_mail avec le nouveau
-def maj_classificateur(classificateur,vecteur,isSpam):
-	if isSpam:
-		classificateur["count_spam"] += vecteur
-		classificateur["nspam"] += 1
-	else:
-		classificateur["count_ham"] += vecteur
-		classificateur["nham"] += 1
 
+
+def majApprentissage(classifieur, fichier, isSpam):
+	"""
+		Mise à jour du classifieur si un fichier de mail a été ajouté à
+		un des répertoire de test
+		
+	"""
+
+	dictionnaire = classifieur["dictionnaire"]
+	mail = lireMail(fichier, dictionnaire)
 	eps = 1
 
-	classificateur["bspam"] = (classificateur["count_spam"] + eps) / (classificateur["nspam"] + 2*eps)
-	classificateur["bham"] = (classificateur["count_ham"] + eps) / (classificateur["nham"] + 2*eps)
+	# Si le mail ajouté est un Spam 
+	if isSpam:
+		classifieur["mSpam"] += 1
+		nb_mail = classifieur["mSpam"]
+		nb_apparition_spam = classifieur["nb_apparition_Spam"]
 
-	return classificateur
+		for i in range(len(dictionnaire)):
+			nb_apparition_spam[i] += mail[i]
+		
+		
+		b = (nb_apparition_spam + eps) / (nb_mail + 2*eps)
+		classifieur["bspam"] = b
+
+	else:
+		classifieur["mHam"] += 1
+		nb_mail = classifieur["mHam"]
+		nb_apparition_ham = classifieur["nb_apparition_Ham"]
+
+		for i in range(len(dictionnaire)):
+			nb_apparition_ham[i] += mail[i]
+		
+		
+		b = (nb_apparition_ham + eps) / (nb_mail + 2*eps)
+		classifieur["bham"] = b
+	
+	nb_mails = classifieur["mSpam"] + classifieur["mHam"]
+	classifieur["Pspam"] =  classifieur["mSpam"] / nb_mails
+	classifieur["Pham"] =  classifieur["mHam"] / nb_mails
+
 
 ############ programme principal ############
+# Fichier de sauvegarde du classifieur
+fichier = sys.argv[1]
 
-base_path = os.path.dirname(os.path.abspath(__file__))
+# Condition d'exécution selon si le fichier de sauvegarde existe ou non
+# Si non on effectue l'apprentissage 
+# Si oui, on charge le classifieur 
+if not os.path.exists(fichier):
+	base_path = os.path.dirname(os.path.abspath(__file__))
 
-dossier_spams = os.path.join(base_path, "baseapp", "spam")
-dossier_hams = os.path.join(base_path, "baseapp", "ham")
-dictionnaire_path = os.path.join(base_path, "dictionnaire1000en.txt")
+	dossier_spams = os.path.join(base_path, "baseapp", "spam")
+	dossier_hams = os.path.join(base_path, "baseapp", "ham")
+	dictionnaire_path = os.path.join(base_path, "dictionnaire1000en.txt")
 
-fichiersspams = os.listdir(dossier_spams)
-fichiershams = os.listdir(dossier_hams)
+	fichiersspams = os.listdir(dossier_spams)
+	fichiershams = os.listdir(dossier_hams)
 
-mSpam = len(fichiersspams)
-mHam = len(fichiershams)
+	mSpam = len(fichiersspams)
+	mHam = len(fichiershams)
 
-# Chargement du dictionnaire:
-dictionnaire = charge_dico(dictionnaire_path)
-bob = lireMail(os.path.join(dossier_hams, "0.txt"), dictionnaire)
+	# Chargement du dictionnaire:
+	dictionnaire = charge_dico(dictionnaire_path)
 
+	# Apprentissage des bspam et bham:
+	print("apprentissage de bspam...")
+	bspam, nb_apparition_spam = apprendBinomial(dossier_spams, fichiersspams, dictionnaire)
+	print("apprentissage de bham...")
+	bham, nb_apparition_ham = apprendBinomial(dossier_hams, fichiershams, dictionnaire)
 
-# Apprentissage des bspam et bham:
-print("apprentissage de bspam...")
-bspam, nb_apparition_spam = apprendBinomial(dossier_spams, fichiersspams, dictionnaire)
-print("apprentissage de bham...")
-bham, nb_apparition_ham = apprendBinomial(dossier_hams, fichiershams, dictionnaire)
+	# Calcul des probabilités a priori Pspam et Pham:
+	nb_mails = mSpam + mHam
+	Pspam = mSpam / nb_mails
+	Pham =  1 - Pspam
 
-# Calcul des probabilités a priori Pspam et Pham:
-nb_mails = mSpam + mHam
-Pspam = mSpam / nb_mails
-Pham =  1 - Pspam
+	# Appelle des test sur un apprentissage (sans le classifieur)
+	print("\n===== TEST de test avec taux d'erreur =====")
 
-#enregistrement du classificateur 
-classifieur = {
-    "bspam": bspam,
-    "bham": bham,
-    "nspam": mSpam,
-    "nham": mHam,
-	"count_spam": nb_apparition_spam,
-    "count_ham": nb_apparition_ham
-}
-os.mkdir("classificateur") if not os.path.exists("classificateur") else None
-identifiant = str(uuid.uuid4())
-chemin_fichier = os.path.join("classificateur", f"classifieur_{identifiant}.pkl")
-with open(chemin_fichier, "wb") as f:
-    pickle.dump(classifieur, f)
+	dossier_test_ham = os.path.join(base_path, "basetest", "ham")
+	dossier_test_spam = os.path.join(base_path, "basetest", "spam")
 
-print("Proba spam : " + str(Pspam))
-print("Proba ham : " + str(Pham))
-print("Somme : " + str(Pspam + Pham))
+	fichier_TEST_spams = os.listdir(dossier_test_spam)
+	fichier_TEST_hams = os.listdir(dossier_test_ham)
 
-#Calcul des erreurs avec la fonction test():
-#prediction inclue dans le main 
-print("\n===== TEST PREDICTION =====")
+	mSpam_test = len(fichier_TEST_spams)
+	mHam_test = len(fichier_TEST_hams)
 
-# Exemple : tester un mail ham
-fichier_test = os.path.join(dossier_hams, fichiershams[0])
+	nb_mails_test = mSpam_test + mHam_test
 
-# Lire le mail → vecteur
-x = lireMail(fichier_test, dictionnaire)
+	# Classifieur 
+	classifieur = {
+		"bspam": bspam,
+		"bham": bham,
+		"mSpam": mSpam,
+		"mHam": mHam,
+		"mSpam_test": mSpam_test,
+		"mHam_test": mHam_test,
+		"nb_mails": nb_mails,
+		"Pspam": Pspam,
+		"Pham": Pham,
+		"dictionnaire": dictionnaire,
+		"nb_apparition_Spam": nb_apparition_spam,
+		"nb_apparition_Ham": nb_apparition_ham
+	}
 
-# Prédiction
-isSpam = prediction(x, Pspam, Pham, bspam, bham)
+	# Sauvegarde du classifieur dans le fichier 
+	with open(fichier, 'wb') as file:
+		pickle.dump(classifieur, file)	
 
-# Affichage
-print("Fichier testé :", fichier_test)
+	erreur_ham = test(dossier_test_ham, False, Pspam, Pham, bspam, bham)
+	erreur_spam = test(dossier_test_spam, True, Pspam, Pham, bspam, bham)
+	erreur_globale = (erreur_spam*mSpam_test + erreur_ham*mHam_test)/(nb_mails_test)
+	
+	print("Erreur de test sur " + str(mSpam_test) + " SPAM : "  + str(erreur_spam*100) + "%")
+	print("Erreur de test sur  " + str(mHam_test) + " HAM : " +str(erreur_ham*100)+ "%")
+	print("Erreur de test global sur " + str(nb_mails_test) + " mails : "+ str(erreur_globale*100)+ "%")
 
-if isSpam:
-    print(" Classé SPAM")
 else:
-    print(" Classé HAM")
+	# Appelle des test sur un apprentissage  (avec le classifieur)
+	print("\n===== TEST de test avec taux d'erreur =====")
+	with open(fichier, 'rb') as file:
+			classifieur = pickle.load(file)
+	base_path = os.path.dirname(os.path.abspath(__file__))
 
-#appelle des test sur un apprentissage 
-print("\n===== TEST de test avec taux d'erreur =====")
+	dossier_spams = os.path.join(base_path, "baseapp", "spam")
+	dossier_hams = os.path.join(base_path, "baseapp", "ham")
 
-dossier_test_ham = os.path.join(base_path, "basetest", "ham")
-dossier_test_spam = os.path.join(base_path, "basetest", "spam")
+	fichiersspams = os.listdir(dossier_spams)
+	fichiershams = os.listdir(dossier_hams)
 
-fichier_TEST_spams = os.listdir(dossier_test_spam)
-fichier_TEST_hams = os.listdir(dossier_test_ham)
+	dossier_test_ham = os.path.join(base_path, "basetest", "ham")
+	dossier_test_spam = os.path.join(base_path, "basetest", "spam")
 
-mSpam_test = len(fichier_TEST_spams)
-mHam_test = len(fichier_TEST_hams)
+	fichier_TEST_spams = os.listdir(dossier_test_spam)
+	fichier_TEST_hams = os.listdir(dossier_test_ham)
 
-nb_mails_test = mSpam_test + mHam_test
+	mSpam = len(fichiersspams)
+	mHam = len(fichiershams)
 
-erreur_ham = test(dossier_test_ham, False, Pspam, Pham, bspam, bham)
+	nb_fichier_apprentissage = mSpam + mHam
 
-erreur_spam = test(dossier_test_spam, True, Pspam, Pham, bspam, bham)
+	mSpam_test = len(fichier_TEST_spams)
+	mHam_test = len(fichier_TEST_hams)
 
-erreur_globale = (erreur_spam +erreur_ham)/2
+	nb_fichier_test = mSpam_test + mHam_test
 
-print("Erreur de test sur " + str(mSpam_test) + " SPAM : "  + str(erreur_ham*100) + "%")
-print("Erreur de test sur  " + str(mHam_test) + " HAM : " +str(erreur_spam*100)+ "%")
-print("Erreur de test global sur " + str(nb_mails_test) + " mails : "+ str(erreur_globale*100)+ "%")
+	apprentissage_mail_Spam = classifieur["mSpam"]
+	apprentissage_mail_Ham = classifieur["mHam"]
+
+	fichier_TEST_spams.sort()
+	dernier_fichier_Spam = os.path.join(dossier_test_spam, fichier_TEST_spams[-1])
+
+	fichier_TEST_hams.sort()
+	dernier_fichier_Ham = os.path.join(dossier_test_ham, fichier_TEST_hams[-1])
+
+	# Test pour voir si un mail a été rajouté dans un des répertoires d'apprentissage 
+	if nb_fichier_apprentissage != 2500: # Si oui, on regarde dans quel répertoire puis on apelle la fonction de mise à jour du classifieur avec le dernier mail du répertoire 
+		if mSpam != apprentissage_mail_Spam: 
+			majApprentissage(classifieur, dernier_fichier_Spam, True) 
+
+		elif mHam != apprentissage_mail_Ham:
+			majApprentissage(classifieur,dernier_fichier_Ham, False)
+	
+	# On ouvre le classifieur 
+	with open(fichier, 'wb') as file:
+		pickle.dump(classifieur, file)
+
+	erreur_ham = testClassificateur(dossier_test_ham, False, classifieur)
+	erreur_spam = testClassificateur(dossier_test_spam, True, classifieur)	
+
+	erreur_globale = (erreur_spam +erreur_ham)/2
+
+	print("\n===== TEST de testClassificateur avec taux d'erreur =====")
+	print("Erreur de test sur " + str(mSpam_test) + " SPAM : "  + str(erreur_spam*100) + "%")
+	print("Erreur de test sur  " + str(mHam_test) + " HAM : " +str(erreur_ham*100)+ "%")
+	print("Erreur de test global sur " + str(nb_fichier_test) + " mails : "+ str(erreur_globale*100)+ "%")
