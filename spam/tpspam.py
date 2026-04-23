@@ -148,16 +148,19 @@ def test(dossier, isSpam, Pspam, Pham, bspam, bham):
 		chemin_fichier = os.path.join(dossier, fichier)
 		y = lireMail(chemin_fichier,d)
 		isSpam_x, Pspam_x, Pham_x = prediction(y,Pspam,Pham,bspam,bham)
+		# Si la mail n'est pas un spam alors on augmente le compteur d'erreur de 1 et la mail est donc identifié comme un Ham
 		if isSpam_x != isSpam:
 			nb_erreur += 1 
 			identite = "HAM"
 			print("SPAM numéro " + str(numero) + "(" + str(fichier) +")" + " P(Y=SPAM | X=x) = " + str(Pspam_x) + " , P(Y=HAM | X=x) = " + str(Pham_x) + "\n => identifié comme " + identite + " *** erreur ***")
 
 		else:
+			# Si le mail est un spam, alors on affiche pas d'erreur 
 			identite = "SPAM"
 			print("SPAM numéro " + str(numero) + "(" + str(fichier) +")" + "P(Y=SPAM | X=x) = " + str(Pspam_x) + " , P(Y=HAM | X=x) = " + str(Pham_x) + "\n => identifié comme " + identite)
 
 		numero += 1
+	# Le taux erreur = nombre erreur / nombre de mail 
 	return nb_erreur/nb_mails  
 
 
@@ -184,7 +187,7 @@ def testClassificateur(dossier, isSpam, classificateur):
 		Pham = classificateur["mHam"] / (classificateur["mSpam"] + classificateur["mHam"])
 		# Appel à la fonction prediction pour savoir si le mail est un spam et récupérer les probabilités 
 		isSpam_x, Pspam_x, Pham_x = prediction(y,Pspam,Pham,classificateur["bspam"],classificateur["bham"])
-		# Si la mail n'est pas un spam alors on augmente le compteur d'erreur de 1 et la mail est doc identifié comme un Ham
+		# Si la mail n'est pas un spam alors on augmente le compteur d'erreur de 1 et la mail est donc identifié comme un Ham
 		if isSpam_x != isSpam:
 			nb_erreur += 1 
 			identite = "HAM"
@@ -194,6 +197,7 @@ def testClassificateur(dossier, isSpam, classificateur):
 			identite = "SPAM"
 			print("SPAM numéro " + str(numero) + "(" + str(fichier) +")" + "P(Y=SPAM | X=x) = " + str(Pspam_x) + " , P(Y=HAM | X=x) = " + str(Pham_x) + "\n => identifié comme " + identite)
 		numero += 1
+	# Le taux erreur = nombre erreur / nombre de mail 
 	return nb_erreur/nb_mails  
 
 
@@ -363,10 +367,11 @@ else:
 	# On ouvre le classifieur 
 	with open(fichier, 'wb') as file:
 		pickle.dump(classifieur, file)
-
+	# On utilise le classifieur pour les tests 
 	erreur_ham = testClassificateur(dossier_test_ham, False, classifieur)
 	erreur_spam = testClassificateur(dossier_test_spam, True, classifieur)	
 
+	# Le taux erreur global est la moyenne entre le taux de test sur les spam et le taux erreur de test sur les ham
 	erreur_globale = (erreur_spam +erreur_ham)/2
 
 	print("\n===== TEST de testClassificateur avec taux d'erreur =====")
