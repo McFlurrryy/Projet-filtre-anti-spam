@@ -1,13 +1,8 @@
 import numpy as np
 import os
-import math
 import string 
 import pickle
-import uuid
-import re
 import sys
-from os import listdir
-from os.path import isfile, join
 
 def lireMail(fichier, dictionnaire):
 	""" 
@@ -117,16 +112,12 @@ def prediction(x, Pspam, Pham, bspam, bham):
 	# On retourne si le mail est un spam si log P(spam|x) > log P(ham|x)
 	isSpam = Pspam_log > Pham_log
 
-	# Comme nous traitons des log de probabilités et non plus juste des probabilités nous devons convertir puis normaliser les logarithmes
-	# Conversion des logs en probabilités normalisées (pour éviter exp() trop petit)
-	max_log = max(Pspam_log, Pham_log)  # Soustraire le max pour la stabilité numérique
-	Pspam_x = np.exp(Pspam_log - max_log)  # P(spam|x) 
-	Pham_x = np.exp(Pham_log - max_log)    # P(ham|x) 
-
-	# Normalisation pour obtenir des probabilités
-	normalisation = Pspam_x + Pham_x
-	Pspam_x /= normalisation
-	Pham_x /= normalisation
+	# Comme nous traitons des log-probabilités et non plus juste des probabilités nous devons convertir puis normaliser les logarithmes
+	# Nous utilisons le log-sum-exp trick pour revenir a des probabilités
+	B = max(Pspam_log, Pham_log)
+	log_sum_exp = np.log(np.exp(Pspam_log - B) + np.exp(Pham_log -B)) + B # Formule 
+	Pspam_x = np.exp(Pspam_log - log_sum_exp)  # P(spam|x) 
+	Pham_x = np.exp(Pham_log - log_sum_exp)    # P(ham|x) 
 
 	return isSpam, Pspam_x, Pham_x
 	
@@ -218,9 +209,9 @@ def majApprentissage(classifieur, fichier, isSpam):
 		nb_mail = classifieur["mSpam"]
 		nb_apparition_spam = classifieur["nb_apparition_Spam"]
 
-		for i in range(len(dictionnaire)):
-			nb_apparition_spam[i] += mail[i]
-		
+		# for i in range(len(dictionnaire)):
+		# 	nb_apparition_spam[i] += mail[i]
+		nb_apparition_spam += mail
 		
 		b = (nb_apparition_spam + eps) / (nb_mail + 2*eps)
 		classifieur["bspam"] = b
@@ -230,9 +221,9 @@ def majApprentissage(classifieur, fichier, isSpam):
 		nb_mail = classifieur["mHam"]
 		nb_apparition_ham = classifieur["nb_apparition_Ham"]
 
-		for i in range(len(dictionnaire)):
-			nb_apparition_ham[i] += mail[i]
-		
+		# for i in range(len(dictionnaire)):
+		# 	nb_apparition_ham[i] += mail[i]
+		nb_apparition_ham += mail
 		
 		b = (nb_apparition_ham + eps) / (nb_mail + 2*eps)
 		classifieur["bham"] = b
